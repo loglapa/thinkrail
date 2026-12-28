@@ -23,9 +23,8 @@ import {
 	installPageZoomGestures,
 } from "./pageZoom";
 import {
+	createDesktopPreferenceAdapter,
 	INITIAL_DESKTOP_PREFERENCES_GLOBAL,
-	isDesktopPreferenceKey,
-	isDesktopPreferenceValue,
 	STABLE_PREFERENCES_GLOBAL,
 } from "./preferenceAdapter";
 import { takePreloadGlobal } from "./preloadGlobals";
@@ -37,12 +36,6 @@ import {
 	NATIVE_WINDOW_CONTROLS_GLOBAL,
 	readWindowChromeFlag,
 } from "./windowChrome";
-
-interface DesktopPreferenceAdapter {
-	getItem(key: string): string | null;
-	setItem(key: string, value: string): void;
-	removeItem(key: string): void;
-}
 
 const initialWindowChrome = takePreloadGlobal(INITIAL_WINDOW_CHROME_GLOBAL);
 const windowChromeStyle = createWindowChromeStyleWriter(() => document.documentElement ?? null);
@@ -197,29 +190,15 @@ Object.defineProperty(globals, "__THINKRAIL_NATIVE_MENU__", {
 	configurable: false,
 	enumerable: false,
 });
-const injectedPreferences = takePreloadGlobal(INITIAL_DESKTOP_PREFERENCES_GLOBAL);
-const preferences = new Map<string, string>();
-if (typeof injectedPreferences === "object" && injectedPreferences !== null) {
-	for (const key of Object.keys(injectedPreferences)) {
-		const value = Reflect.get(injectedPreferences, key);
-		if (isDesktopPreferenceKey(key) && isDesktopPreferenceValue(value)) {
-			preferences.set(key, value);
-		}
-	}
-}
-const preferenceAdapter: DesktopPreferenceAdapter = Object.freeze({
-	getItem: (key: string) => (isDesktopPreferenceKey(key) ? (preferences.get(key) ?? null) : null),
-	setItem: (key: string, value: string) => {
-		if (!isDesktopPreferenceKey(key) || !isDesktopPreferenceValue(value)) return;
-		preferences.set(key, value);
-		electroview.rpc?.send.preferenceWrite({ key, value });
+const preferenceAdapter = createDesktopPreferenceAdapter(
+	takePreloadGlobal(INITIAL_DESKTOP_PREFERENCES_GLOBAL),
+	{
+		write: (payload) => electroview.rpc?.send.preferenceWrite(payload),
+		remove: (payload) => electroview.rpc?.send.preferenceRemove(payload),
+		getQuitPreference: () => rpc.request.getQuitPreference(),
+		save: (payload) => rpc.request.savePreference(payload),
 	},
-	removeItem: (key: string) => {
-		if (!isDesktopPreferenceKey(key)) return;
-		preferences.delete(key);
-		electroview.rpc?.send.preferenceRemove({ key });
-	},
-});
+);
 Object.defineProperty(globals, STABLE_PREFERENCES_GLOBAL, {
 	value: preferenceAdapter,
 	writable: false,

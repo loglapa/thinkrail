@@ -917,7 +917,7 @@ a project picker, the prompt hero, and the reused
   declarative entry per setting (id, section, label and description keys, keywords, and protocol / `when`
   gates over `useSettingsCatalogContext`: the protocol, an active workspace, the host platform, and the
   states without which a row does not render at all — a signed-in provider, voice files on disk, a launched
-  survey, the desktop page-zoom bridge), kept to the sections the nav shows (`availableSettings`), plus the `searchEntries` shell
+  survey, the desktop page-zoom bridge, quit shortcut preferences on macOS and Linux), kept to the sections the nav shows (`availableSettings`), plus the `searchEntries` shell
   injects (one per shortcut, [[submodule-web-shell]]) and the dialog's own entries for each installed
   extension and the settings it declares (`installedExtensionSearchEntries`, from the store's catalog). `settingsSearch.ts` ranks them with contracts' tiered matcher over label, description, section name and
   keywords. While a query is active its results replace the content pane: a listbox whose options name

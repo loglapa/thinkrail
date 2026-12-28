@@ -182,9 +182,13 @@ pins production wiring.
 
 ### Confirmed quit and close
 
-Command-Q (`quit-shortcut`) must be confirmed: hold it for 1200 ms, then release Q or Command; or press
-it again within 500 ms of releasing the first press, then release. A single tap expires silently. A
-keyboard quit never fires while the chord is held, so key-repeat cannot leak Command-Q into the next app.
+Settings → Keyboard → Confirm before quitting defaults on for macOS and Linux. Both clients read the
+desktop preference at each press. When disabled, the first press calls `quitNow()` without polling or
+waiting for release. Menu and OS quit paths are unchanged.
+
+With confirmation enabled, hold Command-Q (`quit-shortcut`) for 1200 ms and release Q or Command,
+or press it again within 500 ms of releasing the first press and release. A single tap expires silently.
+Waiting for release prevents key-repeat from leaking Command-Q into the next app.
 Electrobun fires the menu action on every press and every OS key-repeat with no repeat flag, so
 `quitShortcut` drives the shared contracts `createQuitConfirmation` rule (the one copy of the gesture, also
 used by the web shell for Linux Ctrl+Q) and feeds it key state from CoreGraphics (`keyState.ts`, Bun FFI, HID system state,
@@ -508,10 +512,16 @@ main process accepts messages only from the main window. Routes persist as bound
 versioned channel-scoped document; unreadable/invalid state falls back to `#/v1`. Preferences persist in a
 separate bounded, versioned generic string map scoped by `{ backendProfileId, windowId }`; each value is capped
 at 256 Ki characters and the complete document remains capped at 1 MiB. The native side validates only
-size/shape and never learns feature meaning. Its frozen preload adapter exposes `getItem`,
-`setItem`, and `removeItem` only, with writes returning over the typed one-way channel. Malformed messages
-are ignored; a filesystem refusal is logged without changing the in-memory document or terminating the
-client. The web feature still owns each value's validation and default. The web router remains the route
+size and shape. Web features own validation and defaults, with one exception. Desktop main and
+the web shell both interpret the quit preference through `QUIT_CONFIRMATION_PREFERENCE` because macOS
+handles Command-Q in main. The frozen preload adapter exposes `getItem`, one-way `setItem` and
+`removeItem`, and `setItemConfirmed` for writes that need a persistence acknowledgement. Quit settings
+use this request so preload updates its cache only after main saves the value. Each preload ignores
+the launch snapshot for this key and reads it from main, including on webview reload. Linux requires
+confirmation until that read succeeds. Unavailable reads retry with capped backoff. Filesystem read errors
+block mutations until the document can be loaded. Missing files start empty. If the save reply is lost, preload reads back the value from
+main, requiring confirmation during reconciliation, and reports success only when it matches the requested value. Invalid writes are
+rejected and filesystem refusals leave the in-memory document unchanged. The web router remains the route
 grammar validator, and the preload exposes no host/domain capability.
 
 Webview-to-main RPC uses Electrobun's default loopback WebSocket on every platform. Post-mortem: Electrobun

@@ -191,6 +191,59 @@ test("Windows Ctrl+W and Ctrl+F4 close the focused tab; a terminal keeps Ctrl+W"
 	await expect(page.getByTestId("terminal-tab")).toHaveCount(0);
 });
 
+test("Linux Ctrl+Q follows only successful changes to quit confirmation", async ({ page }) => {
+	await installNativeShortcuts(page, "Linux x86_64");
+	await page.addInitScript(() => {
+		const values = new Map<string, string>();
+		let refuseOnce = true;
+		Reflect.set(window, "__THINKRAIL_STABLE_PREFERENCES__", {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, value),
+			removeItem: (key: string) => values.delete(key),
+			setItemConfirmed: async (key: string, value: string) => {
+				if (key === "confirm-before-quitting" && value === "true" && refuseOnce) {
+					refuseOnce = false;
+					return false;
+				}
+				values.set(key, value);
+				return true;
+			},
+		});
+	});
+	await openAppFresh(page);
+	await page.getByTestId("open-settings").click();
+	await page.getByTestId("settings-nav-keyboard").click();
+	const toggle = page.getByTestId("settings-confirm-before-quitting");
+	await expect(toggle).toHaveAttribute("aria-checked", "true");
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-checked", "false");
+	await toggle.click();
+	await expect(
+		page.getByText("Couldn't save the quit confirmation setting. Try again."),
+	).toBeVisible();
+	await expect(toggle).toHaveAttribute("aria-checked", "false");
+	await page.evaluate(() => {
+		window.__e2eShortcuts.rejectQuit = true;
+	});
+	await closeItem(page);
+	await expect(page.getByTestId("settings-dialog")).toBeHidden();
+	await page.keyboard.down("Control");
+	await page.keyboard.down("q");
+	await expect.poll(() => quitCount(page)).toBe(1);
+	await page.keyboard.up("q");
+	await page.keyboard.up("Control");
+
+	await page.getByTestId("open-settings").click();
+	await expect(toggle).toHaveAttribute("aria-checked", "false");
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-checked", "true");
+	await closeItem(page);
+	await expect(page.getByTestId("settings-dialog")).toBeHidden();
+	await page.keyboard.press("Control+q");
+	await expect(page.getByTestId("quit-hint")).toHaveText("Hold Ctrl+Q or press twice to quit");
+	expect(await quitCount(page)).toBe(1);
+});
+
 test("Linux Ctrl+Q quits on a confirmed double press and a tap only hints", async ({ page }) => {
 	await installNativeShortcuts(page, "Linux x86_64");
 	await openAppFresh(page);

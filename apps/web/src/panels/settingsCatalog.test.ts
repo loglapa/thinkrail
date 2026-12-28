@@ -26,6 +26,7 @@ const LATEST: SettingsCatalogContext = {
 	voiceFiles: true,
 	survey: true,
 	pageZoom: true,
+	quitShortcut: true,
 };
 
 const ids = (context: SettingsCatalogContext, hasUpdates = true) =>
@@ -34,6 +35,11 @@ const ids = (context: SettingsCatalogContext, hasUpdates = true) =>
 	);
 
 describe("the settings catalog", () => {
+	test("quit confirmation is searchable only with a desktop quit shortcut", () => {
+		expect(ids(LATEST)).toContain("confirm-before-quitting");
+		expect(ids({ ...LATEST, quitShortcut: false })).not.toContain("confirm-before-quitting");
+	});
+
 	test("labels and descriptions take no interpolation values, since search renders them bare", () => {
 		for (const setting of Object.values(SETTING)) {
 			for (const key of [

@@ -618,6 +618,7 @@ describe("palette Settings rows", () => {
 		voiceFiles: true,
 		survey: true,
 		pageZoom: true,
+		quitShortcut: true,
 	};
 	const settingsRows = (overrides: Partial<SettingsCatalogContext>, opened: unknown[][] = []) =>
 		buildSettingsItems(

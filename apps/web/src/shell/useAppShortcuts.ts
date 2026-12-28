@@ -1,5 +1,11 @@
-import type { NativeCommand, NativeQuitHint, NativeShortcutsBridge } from "@thinkrail/contracts";
+import {
+	type NativeCommand,
+	type NativeQuitHint,
+	type NativeShortcutsBridge,
+	QUIT_CONFIRMATION_PREFERENCE,
+} from "@thinkrail/contracts";
 import { useEffect, useState } from "react";
+import { getStablePreferenceAdapter } from "../clientPreferences";
 import { platformShortcutLabel } from "../lib";
 import { useAppStore } from "../store";
 import { closeActiveItem, settingsLayer } from "./chordActions";
@@ -110,6 +116,10 @@ export function useAppShortcuts() {
 			platform,
 			closeItem: closeActiveItem,
 			openSettings: toggleSettings,
+			confirmBeforeQuitting: () =>
+				QUIT_CONFIRMATION_PREFERENCE.enabled(
+					getStablePreferenceAdapter()?.getItem(QUIT_CONFIRMATION_PREFERENCE.key),
+				),
 			quit: () => {
 				bridge.quit().catch((error: unknown) => {
 					console.error("[shortcuts] quit failed", error);

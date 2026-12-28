@@ -1,11 +1,20 @@
-import { createQuitConfirmation, type QuitConfirmationDependencies } from "@thinkrail/contracts";
+import {
+	createQuitConfirmation,
+	QUIT_CONFIRMATION_PREFERENCE,
+	type QuitConfirmationDependencies,
+} from "@thinkrail/contracts";
 import type { KeyState } from "./keyState";
 
 export interface QuitShortcutDependencies extends Omit<QuitConfirmationDependencies, "readHeld"> {
+	readPreference(key: string): string | undefined;
 	readKeys(): KeyState | null;
 }
 
-export function createQuitShortcut({ readKeys, ...dependencies }: QuitShortcutDependencies) {
+export function createQuitShortcut({
+	readKeys,
+	readPreference,
+	...dependencies
+}: QuitShortcutDependencies) {
 	let pressKeys: number[] = [];
 
 	function chordHeld(keys: KeyState) {
@@ -31,7 +40,10 @@ export function createQuitShortcut({ readKeys, ...dependencies }: QuitShortcutDe
 	}
 
 	function press() {
-		const keys = readKeys();
+		const confirm = QUIT_CONFIRMATION_PREFERENCE.enabled(
+			readPreference(QUIT_CONFIRMATION_PREFERENCE.key),
+		);
+		const keys = confirm ? readKeys() : null;
 		if (!keys || menuPick(keys)) {
 			confirmation.quitNow();
 			return;
