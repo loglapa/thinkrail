@@ -4,20 +4,13 @@ import {
 	RiArrowDownSLine as ChevronDown,
 	RiArrowRightSLine as ChevronRight,
 	RiCpuLine as Chip,
-	RiFireLine as Fire,
-	RiFlashlightLine as Flash,
-	RiContrastDrop2Line as HalfDrop,
 	RiInfinityLine as InfinityMark,
 	RiKey2Line as Key,
-	RiLeafLine as Leaf,
 	RiPushpin2Line as Pin,
 	RiRefreshLine as RefreshCw,
-	type RemixiconComponentType,
-	RiSparklingLine as Sparkle,
 	RiSparkling2Line as Sparkles,
 	RiStarFill as StarFill,
 	RiStarLine as StarLine,
-	RiZzzLine as Zzz,
 } from "@remixicon/react";
 import {
 	type ModelDefault,
@@ -40,30 +33,25 @@ import { Popover, PopoverContent, PopoverTrigger } from "@thinkrail/ui/popover";
 import { IconTooltip } from "@thinkrail/ui/tooltip";
 import { cn } from "@thinkrail/ui/utils";
 import {
-	type CSSProperties,
 	forwardRef,
 	type KeyboardEvent,
 	useEffect,
+	useId,
 	useImperativeHandle,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { CopyButton } from "./CopyButton";
-import { EffortFrame, EffortRing, ModelEffortPill, TONE_TEXT } from "./ModelEffortLabel";
+import { EffortFrame, EffortRing, ModelEffortPill } from "./ModelEffortLabel";
 import {
 	CENTRAL_KIND_TAG,
-	COSTLY_LEVELS,
 	costLabel,
 	describeAuth,
 	formatContext,
 	groupByProvider,
 	kindLabel,
-	LEVEL_HINT,
 	LEVEL_LABEL,
-	type LevelTone,
-	levelPosition,
-	levelTone,
 	trailingLevel,
 } from "./modelPicker";
 import { ProviderGlyph } from "./ProviderGlyph";
@@ -171,29 +159,7 @@ function KindGlyph({ model, className }: { model: WireModel; className?: string 
 	}
 }
 
-const TONE_SEGMENT: Record<`${LevelTone}>${LevelTone}`, string> = {
-	"cool>cool": "bg-feedback-info",
-	"cool>accent": "bg-[linear-gradient(90deg,var(--feedback-info),var(--primary))]",
-	"cool>hot": "bg-[linear-gradient(90deg,var(--feedback-info),var(--feedback-warning))]",
-	"accent>cool": "bg-primary",
-	"accent>accent": "bg-primary",
-	"accent>hot": "bg-[linear-gradient(90deg,var(--primary),var(--feedback-warning))]",
-	"hot>cool": "bg-feedback-warning",
-	"hot>accent": "bg-feedback-warning",
-	"hot>hot": "bg-feedback-warning",
-};
-
-const LEVEL_GLYPH: Record<ThinkingLevel, RemixiconComponentType> = {
-	off: Zzz,
-	minimal: Leaf,
-	low: Flash,
-	medium: HalfDrop,
-	high: Sparkles,
-	xhigh: Sparkle,
-	max: Fire,
-};
-
-function EffortSlider({
+function EffortOptions({
 	model,
 	level,
 	defaultLevel,
@@ -205,110 +171,55 @@ function EffortSlider({
 	onSelectLevel: (level: ThinkingLevel) => void;
 }) {
 	const t = useT();
-	const levels = model.thinkingLevels;
-	const index = levels.indexOf(level);
-	const Glyph = LEVEL_GLYPH[level];
+	const name = useId();
 	return (
-		<div
+		<fieldset
 			data-testid="thinking-section"
-			className="flex shrink-0 flex-col gap-4 border-border-default border-t px-12 pt-8 pb-4"
+			aria-label={t("chat.modelPicker.effortFor", { model: model.name })}
+			className="min-w-0 shrink-0 border-border-default border-t px-8 py-8"
 		>
-			<div className="flex items-center gap-4 text-text-muted tr-text-metadata">
-				<span>{t("chat.modelPicker.effort")}</span>
-				<span aria-hidden>·</span>
-				<span className="truncate">{model.name}</span>
-			</div>
-			<div
-				className="relative h-32"
-				style={{ "--effort": `${levelPosition(level, levels)}%` } as CSSProperties}
-			>
-				<div
-					aria-hidden
-					className="pointer-events-none absolute inset-x-0 top-8 h-14 overflow-hidden rounded-full border border-control-border-default bg-control-bg"
-				>
-					<div className="absolute inset-0 flex transition-[clip-path] duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)] [clip-path:inset(0_calc(100%-var(--effort))_0_0_round_999px)] motion-reduce:transition-none">
-						{levels.map((next, i) => {
-							const from = levels[i - 1];
-							return from ? (
-								<span
-									key={next}
-									className={cn("flex-1", TONE_SEGMENT[`${levelTone(from)}>${levelTone(next)}`])}
-								/>
-							) : null;
-						})}
-					</div>
-				</div>
-				<input
-					type="range"
-					min={0}
-					max={levels.length - 1}
-					step={1}
-					value={Math.max(0, index)}
-					aria-label={t("chat.modelPicker.effortFor", { model: model.name })}
-					aria-valuetext={t(LEVEL_LABEL[level])}
-					data-testid="thinking-slider"
-					onChange={(event) => {
-						const next = levels[Number(event.target.value)];
-						if (next && next !== level) onSelectLevel(next);
-					}}
-					className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0"
-				/>
-				<div
-					aria-hidden
-					className="pointer-events-none absolute top-2 left-[clamp(32px,var(--effort),calc(100%-32px))] flex h-24 min-w-64 -translate-x-1/2 items-center justify-center gap-4 rounded-full border border-control-border-active bg-container-elevated-bg px-8 text-text-default tr-text-label-pill capitalize shadow-[var(--shadow-sm)] transition-[left] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] peer-focus-visible:focus-ring motion-reduce:transition-none"
-				>
-					<Glyph className={cn("size-12 shrink-0", TONE_TEXT[levelTone(level)])} />
-					{t(LEVEL_LABEL[level])}
-				</div>
-			</div>
-			<div className="flex justify-between px-2">
-				{levels.map((candidate, i) => {
-					const active = candidate === level;
-					return (
+			<div className="mb-4 text-text-muted tr-text-metadata">{t("chat.modelPicker.effort")}</div>
+			<div className="flex gap-2 rounded-md bg-control-bg p-2">
+				{model.thinkingLevels.map((candidate) => (
+					<label key={candidate} className="relative min-w-0 flex-1">
+						<input
+							type="radio"
+							name={name}
+							value={candidate}
+							data-testid="thinking-option"
+							data-level={candidate}
+							checked={candidate === level}
+							onChange={() => onSelectLevel(candidate)}
+							className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+						/>
 						<span
-							key={candidate}
 							className={cn(
-								"flex w-0",
-								i === 0
-									? "justify-start"
-									: i === levels.length - 1
-										? "justify-end"
-										: "justify-center",
+								"pointer-events-none flex h-full min-h-32 flex-col items-center gap-2 rounded-sm px-2 pt-8 pb-2 text-center tr-text-metadata capitalize peer-focus-visible:focus-ring",
+								candidate === level
+									? "bg-control-bg-selected text-text-default"
+									: "text-text-muted peer-hover:bg-control-bg-hovered",
 							)}
 						>
-							<button
-								type="button"
-								data-testid="thinking-option"
-								data-level={candidate}
-								aria-pressed={active}
-								onClick={() => onSelectLevel(candidate)}
+							<span
 								className={cn(
-									"relative rounded-sm px-4 py-2 tr-text-metadata capitalize transition-colors focus-visible:focus-ring",
-									active ? "text-text-default" : "text-text-subtle hover:text-text-muted",
+									"flex w-full flex-1 items-center justify-center wrap-anywhere",
+									candidate === level && "forced-colors:underline",
 								)}
 							>
 								{t(LEVEL_LABEL[candidate])}
-								{candidate === defaultLevel ? (
-									<span
-										aria-hidden
-										className="-bottom-2 -translate-x-1/2 absolute left-1/2 size-4 rounded-full bg-primary-muted"
-									/>
-								) : null}
-							</button>
+							</span>
+							<span
+								aria-hidden
+								className={cn(
+									"size-4 shrink-0 rounded-full bg-primary-muted",
+									candidate !== defaultLevel && "invisible",
+								)}
+							/>
 						</span>
-					);
-				})}
+					</label>
+				))}
 			</div>
-			<div className="flex items-center gap-8 text-text-subtle tr-text-metadata">
-				<span className="truncate">{t(LEVEL_HINT[level])}</span>
-				{COSTLY_LEVELS.has(level) ? (
-					<span className="flex shrink-0 items-center gap-4 text-feedback-warning">
-						<Flash className="size-12" />
-						{t("chat.modelPicker.costlyWarning")}
-					</span>
-				) : null}
-			</div>
-		</div>
+		</fieldset>
 	);
 }
 
@@ -555,8 +466,10 @@ export const ModelEffortPicker = forwardRef<ModelEffortPickerHandle, ModelEffort
 		);
 
 		const effortLevels = current?.thinkingLevels ?? [];
+		const hasEffortChoice = effortLevels.length > 1;
 		const isDefaultPair = current !== null && preferences.isDefault(current, level);
 		const resetLevel =
+			hasEffortChoice &&
 			preferences.defaultEffort !== undefined &&
 			preferences.defaultEffort !== level &&
 			effortLevels.includes(preferences.defaultEffort)
@@ -745,8 +658,8 @@ export const ModelEffortPicker = forwardRef<ModelEffortPickerHandle, ModelEffort
 							)}
 						</CommandList>
 					</Command>
-					{current && effortLevels.length > 0 ? (
-						<EffortSlider
+					{current && hasEffortChoice ? (
+						<EffortOptions
 							model={current}
 							level={level}
 							defaultLevel={preferences.defaultEffort}

@@ -13,7 +13,7 @@ import {
 } from "./modelPicker";
 import { ProviderGlyph } from "./ProviderGlyph";
 
-export const TONE_TEXT: Record<LevelTone, string> = {
+const TONE_TEXT: Record<LevelTone, string> = {
 	cool: "text-feedback-info",
 	accent: "text-primary",
 	hot: "text-feedback-warning",

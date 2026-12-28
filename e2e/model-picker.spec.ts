@@ -80,7 +80,6 @@ test("the composer pill stars a favorite, records it as recent, and saves the pa
 		const option = page.locator(CENTRAL_OPTION).first();
 		await expect(option).toBeVisible();
 		await expect(option).toContainText("quota");
-		await expect(page.getByTestId("thinking-section")).toBeVisible();
 		await shot(page.getByTestId("chat-composer"), "model-picker", "composer-pill");
 		await shot(
 			page.locator("[data-radix-popper-content-wrapper]").first(),
@@ -100,25 +99,31 @@ test("the composer pill stars a favorite, records it as recent, and saves the pa
 		await expect(page.getByTestId("model-show-all")).toBeVisible();
 		await expect(option).toHaveAttribute("aria-selected", "true");
 
-		await expect(page.getByTestId("thinking-section")).toContainText(
-			"Synthetic JetBrains AI model",
-		);
+		const effort = page.getByTestId("thinking-section");
+		await expect(effort).toHaveAccessibleName("Effort for Synthetic JetBrains AI model");
+		await expect(effort).not.toContainText("Synthetic JetBrains AI model");
+		await expect(effort.getByRole("slider")).toHaveCount(0);
 		await expect
 			.poll(async () => (await readConfig(page)).recentModels[0]?.id)
 			.toBe("e2e-central-model");
 
-		const high = page.locator('[data-testid="thinking-option"][data-level="high"]');
+		const high = effort.getByRole("radio", { name: /^high$/i });
 		await expect(high).toBeVisible();
 		await high.click();
-		await expect(high).toHaveAttribute("aria-pressed", "true");
-		await expect(page.getByTestId("thinking-selector").last()).toContainText("high");
+		await expect(high).toBeChecked();
+		await expect(pill.getByTestId("thinking-selector")).toContainText("high");
 		await expect.poll(() => hostLevel(page, workspace.id)).toBe("high");
-		const slider = page.getByTestId("thinking-slider");
-		await slider.focus();
+		await page.emulateMedia({ forcedColors: "active" });
+		const highLabel = effort.getByText(/^high$/i);
+		await expect(highLabel).toHaveCSS("text-decoration-line", "underline");
+		await high.focus();
 		await page.keyboard.press("ArrowLeft");
-		await expect(page.getByTestId("thinking-selector").last()).toContainText("medium");
+		await expect(pill.getByTestId("thinking-selector")).toContainText("medium");
 		await expect.poll(() => hostLevel(page, workspace.id)).toBe("medium");
-		await expect(slider).toHaveAttribute("aria-valuetext", "medium");
+		await expect(effort.getByRole("radio", { name: /^medium$/i })).toBeChecked();
+		await expect(highLabel).toHaveCSS("text-decoration-line", "none");
+		await expect(effort.getByText(/^medium$/i)).toHaveCSS("text-decoration-line", "underline");
+		await page.emulateMedia({ forcedColors: "none" });
 		await high.click();
 		await expect.poll(() => hostLevel(page, workspace.id)).toBe("high");
 		await shot(
@@ -140,13 +145,33 @@ test("the composer pill stars a favorite, records it as recent, and saves the pa
 		await expect(page.getByTestId("model-set-default")).toHaveAttribute("data-default", "true");
 		const reset = page.getByTestId("thinking-reset");
 		await expect(reset).toHaveCount(0);
-		await slider.focus();
+		await high.focus();
 		await page.keyboard.press("ArrowLeft");
 		await expect.poll(() => hostLevel(page, workspace.id)).toBe("medium");
 		await expect(reset).toContainText("reset to high");
 		await reset.click();
 		await expect.poll(() => hostLevel(page, workspace.id)).toBe("high");
 		await expect(reset).toHaveCount(0);
+
+		await expect(effort.locator('label [aria-hidden="true"]:visible')).toHaveCount(1);
+		const layout = await high.evaluate((input) => {
+			const section = input.closest("fieldset");
+			const label = input.closest("label");
+			const dot = label?.querySelector("[aria-hidden]");
+			const text = dot?.previousElementSibling;
+			if (!section || !dot || !text) throw new Error("Missing effort label or marker");
+			section.style.width = "220px";
+			text.textContent = "Високий рівень";
+			const range = document.createRange();
+			range.selectNodeContents(text);
+			return {
+				lines: range.getClientRects().length,
+				gap: dot.getBoundingClientRect().top - range.getBoundingClientRect().bottom,
+			};
+		});
+		expect(layout.lines).toBeGreaterThan(1);
+		expect(layout.gap).toBeGreaterThan(0);
+		await shot(effort, "model-picker", "wrapped-default");
 		await page.keyboard.press("Escape");
 
 		await pill.click();

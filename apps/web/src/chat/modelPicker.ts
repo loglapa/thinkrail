@@ -62,16 +62,6 @@ export function describeAuth(t: Translator, model: WireModel): string | null {
 	return model.auth.detail ? `${label} · ${model.auth.detail}` : label;
 }
 
-export const LEVEL_HINT = {
-	off: "chat.modelPicker.levelHint.off",
-	minimal: "chat.modelPicker.levelHint.minimal",
-	low: "chat.modelPicker.levelHint.low",
-	medium: "chat.modelPicker.levelHint.medium",
-	high: "chat.modelPicker.levelHint.high",
-	xhigh: "chat.modelPicker.levelHint.xhigh",
-	max: "chat.modelPicker.levelHint.max",
-} satisfies Record<ThinkingLevel, MessageKey>;
-
 export const LEVEL_LABEL = {
 	off: "chat.modelPicker.level.off",
 	minimal: "chat.modelPicker.level.minimal",
@@ -82,22 +72,11 @@ export const LEVEL_LABEL = {
 	max: "chat.modelPicker.level.max",
 } satisfies Record<ThinkingLevel, MessageKey>;
 
-/** Levels whose cost deserves a warning beside the hint (what Codex and Claude.ai flag). */
-export const COSTLY_LEVELS: ReadonlySet<ThinkingLevel> = new Set<ThinkingLevel>(["xhigh", "max"]);
-
 export type LevelTone = "cool" | "accent" | "hot";
 
-/** The colour temperature a level reads at: cool for the no/low-reasoning end, hot for the costly tiers. */
 export function levelTone(level: ThinkingLevel): LevelTone {
-	if (COSTLY_LEVELS.has(level)) return "hot";
+	if (level === "xhigh" || level === "max") return "hot";
 	return level === "off" || level === "minimal" || level === "low" ? "cool" : "accent";
-}
-
-/** Where `level` sits on the model's own scale, 0 → 100; the slider handle's position. */
-export function levelPosition(level: ThinkingLevel, levels: readonly ThinkingLevel[]): number {
-	const index = levels.indexOf(level);
-	if (index < 0 || levels.length < 2) return 0;
-	return (index / (levels.length - 1)) * 100;
 }
 
 /** The effort bars, shortest first; their count is the scale `litBars` maps a level onto. */

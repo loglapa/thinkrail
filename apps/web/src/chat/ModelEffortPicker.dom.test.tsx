@@ -247,6 +247,57 @@ if (process.env.THINKRAIL_MODEL_PICKER_DOM_CHILD !== "1") {
 		copied.length = 0;
 	});
 
+	test("effort follows the catalog and disappears when there is no choice", async () => {
+		const { props, render } = await mount();
+		const section = '[data-testid="thinking-section"]';
+		expect(dom.document.querySelector(section)).toBeNull();
+
+		props.current = { ...current, reasoning: true, thinkingLevels: ["minimal", "low"] };
+		props.level = "low";
+		await act(render);
+		const options = element(section).querySelectorAll<HTMLInputElement>('input[type="radio"]');
+		expect(Array.from(options, (option) => option.value)).toEqual(["minimal", "low"]);
+		expect(Array.from(options, (option) => option.checked)).toEqual([false, true]);
+		expect(options[0]?.name).toBeTruthy();
+		expect(options[0]?.name).toBe(options[1]?.name);
+		const labels = element(section).querySelectorAll("label");
+		expect(Array.from(labels, (label) => label.textContent)).toEqual(["minimal", "low"]);
+
+		props.current = { ...current, thinkingLevels: [] };
+		await act(render);
+		expect(dom.document.querySelector(section)).toBeNull();
+	});
+
+	test("the full effort scale resets to the saved level without closing the picker", async () => {
+		const thinkingLevels: WireModel["thinkingLevels"] = [
+			"off",
+			"minimal",
+			"low",
+			"medium",
+			"high",
+			"xhigh",
+			"max",
+		];
+		const changes: string[] = [];
+		const { props, render } = await mount({
+			current: { ...current, reasoning: true, thinkingLevels },
+			level: "max",
+			preferences: { ...preferences(), defaultEffort: "minimal" },
+			onSelectLevel: (level) => changes.push(level),
+		});
+		const radios = dom.document.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+		expect(Array.from(radios, (radio) => radio.value)).toEqual(thinkingLevels);
+		const reset = '[data-testid="thinking-reset"]';
+		await event(element(reset), "click");
+		expect(changes).toEqual(["minimal"]);
+		props.level = "minimal";
+		await act(render);
+		expect(dom.document.querySelector(reset)).toBeNull();
+		expect(element('[data-testid="model-selector"]').getAttribute("data-open")).toBe("true");
+		const checked = Array.from(radios).filter((radio) => radio.checked);
+		expect(checked.map((radio) => radio.value)).toEqual(["minimal"]);
+	});
+
 	test("opening a long catalog selects and scrolls to the current model", async () => {
 		await mount();
 		const rows = dom.document.querySelectorAll('[data-testid="model-option"]');

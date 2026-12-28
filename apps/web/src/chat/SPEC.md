@@ -1394,20 +1394,14 @@ both message orders. *Rejected:* keeping the modal for non-MCP extensions — ev
   are **one fact with two parts**, shown by one borderless trigger (`[vendor glyph] name ▂▄▆ level
   [connection glyph] ▾` — the effort bars light the level's rank among the model's reasoning levels,
   `litBars`, in the level's **tone** — cool blue for off/minimal/low, accent for medium/high, warning
-  amber for the costly tiers, so cost reads before the word does) and chosen in one popover where the
+  amber for xhigh and max) and chosen in one popover where the
   **effort control sits under the model list and follows the chosen model** — so the levels on offer are
-  always *that model's* `thinkingLevels` and a
-  disabled-effort state cannot exist. The flow is **click model → slide effort**: picking a model applies
-  it at once and keeps the popover open (hover never changes anything — an earlier hover-preview made the
-  effort row jump as the pointer moved); the effort control is a **slider**: a thick rail hiding a
-  cool→warm gradient (`feedback-info` → `primary` → `feedback-warning`) that the handle uncovers as it
-  moves, the level word and its glyph riding on the handle, one clickable label per level beneath (the
-  user's saved `defaultEffort` dotted — the web never guesses the host's fallback level), a one-line
-  hint, and a warning caption on the costly tiers (`COSTLY_LEVELS`: xhigh, max). A native `<input
-  type="range">` drives it — drag, click-to-snap, touch and ←/→ for free — and every change applies at
-  once while the popover stays open; the footer offers "reset to ‹default›" while the level differs from a
-  saved default. The handle's position is the one inline style (a `--effort` custom property, the
-  normalized-geometry exception), colour stays in tokens, and `motion-reduce` flattens the spring.
+  always that model's `thinkingLevels` in catalog order. Hide the section and reset action when
+  fewer than two levels are available. Choosing a model applies it immediately and keeps the popover
+  open. Equal-width native radio options support clicks, touch and arrow keys. Each label appears
+  once, with a dot for the user's saved `defaultEffort`. The catalog supplies no speed or cost
+  guarantees for individual levels. Changes apply immediately and the footer offers reset when
+  the saved level is supported and differs from the selection.
   Escape, an outside click, or clicking the already-current model closes. `onSelect({model, level?})`
   is the model callback (level present only
   when a typed `opus high` chose both at once), `onSelectLevel` the level-only one, and the caller — never
@@ -1480,8 +1474,7 @@ both message orders. *Rejected:* keeping the modal for non-MCP extensions — ev
   host shows neither pin toggles nor sections). The footer holds **Set as default** (reads "Default for new
   chats" once the pair matches) and the **Refresh** row (`force: true`, spins and reads "Updating…" while
   the awaited refresh runs; opening fires an unforced read served from the host snapshot). The web still keeps **no
-  enumeration of the level vocabulary**: rows are `WireModel.thinkingLevels` verbatim, the host clamps,
-  and `LEVEL_HINT` is a partial record of qualitative copy a level may simply lack. Rows follow the
+  enumeration of the level vocabulary**: rows are `WireModel.thinkingLevels` verbatim and the host clamps. Rows follow the
   **live catalog** — `ChatView` resolves the session's model through `store`'s `selectCatalogModel`
   before passing it down, so a `model.refresh` that changes what a model supports changes the offered
   levels with it), `SessionStatsBar` (the pi-style usage formatters), `ChatHeader` (the **Chat header**: a fixed

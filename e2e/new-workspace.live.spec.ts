@@ -70,14 +70,23 @@ test("the dialog shows the exact default model and its picker scrolls inside the
 	await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 	await page.keyboard.press("Escape");
 
-	const effort = dialog.getByTestId("thinking-selector");
-	await expect(effort).toBeEnabled();
-	await effort.click();
-	const options = page.getByTestId("thinking-option");
-	expect(await options.count()).toBeGreaterThan(0);
-	const level = await options.last().getAttribute("data-level");
-	await options.last().click();
-	await expect(effort).toContainText(String(level));
+	await model.click();
+	const levels = selected.model.thinkingLevels;
+	const section = dialog.getByTestId("thinking-section");
+	if (levels.length < 2) {
+		await expect(model).toHaveAttribute("data-open", "true");
+		await expect(section).toHaveCount(0);
+		await expect(dialog.getByTestId("thinking-reset")).toHaveCount(0);
+		return;
+	}
+	const options = section.getByRole("radio");
+	await expect(options).toHaveCount(levels.length);
+	const next = levels.find((level) => level !== selected.thinkingLevel);
+	if (!next) throw new Error("Expected a distinct effort level");
+	const option = section.locator(`input[value="${next}"]`);
+	await option.click();
+	await expect(option).toBeChecked();
+	await expect(model.getByTestId("thinking-selector")).toHaveAttribute("data-level", next);
 });
 
 test("Create with a prompt cuts a worktree and streams the answer in a new chat", {

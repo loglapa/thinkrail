@@ -3,7 +3,6 @@ import type { WireModel } from "@thinkrail/contracts";
 import { currentTranslator } from "@thinkrail/locales/react";
 import {
 	billsPerToken,
-	COSTLY_LEVELS,
 	costLabel,
 	describeAuth,
 	effortShare,
@@ -11,7 +10,6 @@ import {
 	formatPrice,
 	groupByProvider,
 	kindLabel,
-	levelPosition,
 	levelTone,
 	litBars,
 	newestFirst,
@@ -71,22 +69,14 @@ describe("costLabel / kindLabel", () => {
 	});
 });
 
-describe("level tone and position", () => {
-	test("tones by cost tier, not by rank: the costly tiers are hot everywhere", () => {
+describe("level tone", () => {
+	test("uses a consistent tone for each level across models", () => {
 		expect(levelTone("off")).toBe("cool");
 		expect(levelTone("low")).toBe("cool");
 		expect(levelTone("medium")).toBe("accent");
 		expect(levelTone("high")).toBe("accent");
 		expect(levelTone("xhigh")).toBe("hot");
 		expect(levelTone("max")).toBe("hot");
-		expect([...COSTLY_LEVELS]).toEqual(["xhigh", "max"]);
-	});
-
-	test("positions a level along the model's own scale", () => {
-		const five = ["low", "medium", "high", "xhigh", "max"] as const;
-		expect(five.map((l) => levelPosition(l, five))).toEqual([0, 25, 50, 75, 100]);
-		expect(levelPosition("high", ["high"])).toBe(0);
-		expect(levelPosition("max", ["low", "high"])).toBe(0);
 	});
 });
 

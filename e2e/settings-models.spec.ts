@@ -168,21 +168,23 @@ test("Models settings save host defaults through the chat's model and effort pic
 		const modelName = (await modelOption.getByTestId("model-option-name").textContent())?.trim();
 		if (!modelId || !modelName)
 			throw new Error("The model catalog returned an incomplete model option");
-		const effortSelector = row.getByTestId("thinking-selector");
+		const effortSelector = modelSelector.getByTestId("thinking-selector");
 		const modelSave = replies.arm("settings.update");
 		await modelOption.click();
 		await modelSave.held;
 		await expect(modelSelector).toContainText(modelName);
 		await expect(modelSelector).toHaveAttribute("data-open", "true");
-		await expect(page.getByTestId("thinking-section")).toContainText(modelName);
+		const effort = page.getByTestId("thinking-section");
+		await expect(effort).toHaveAccessibleName(`Effort for ${modelName}`);
 		modelSave.release();
 		await expect(row.getByTestId("settings-reset-chat-model")).toBeVisible();
 
-		const effortOption = page.locator('[data-testid="thinking-option"][data-level="high"]');
+		const effortOption = effort.getByRole("radio", { name: /^high$/i });
 		await expect(effortOption).toBeVisible();
 		const effortSave = replies.arm("settings.update");
 		await effortOption.click();
 		await effortSave.held;
+		await expect(effortOption).toBeChecked();
 		await expect(effortSelector).toContainText("high");
 		effortSave.release();
 		await page.keyboard.press("Escape");
