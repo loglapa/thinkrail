@@ -949,6 +949,22 @@ function isSubagentTool(name: string): boolean {
 	return RECURSION_GUARD_TOOLS.some((toolName) => toolName === name);
 }
 
+function invalidateContext(entry: Entry): void {
+	const { sessionId } = entry.session;
+	if (sessions.get(sessionId) === entry) {
+		publish({ sessionId, event: { type: "context_invalidated" } }, entry.workspaceId);
+	}
+}
+
+function refreshLiveTools(entry: Entry, apply: (entry: Entry) => void): void {
+	const before = new Set(entry.session.getActiveToolNames());
+	apply(entry);
+	const after = entry.session.getActiveToolNames();
+	if (before.size !== after.length || after.some((name) => !before.has(name))) {
+		invalidateContext(entry);
+	}
+}
+
 function applySubagentTools(entry: Entry): void {
 	const withoutSubagents = entry.session
 		.getActiveToolNames()
@@ -965,7 +981,7 @@ export function refreshSubagentTools(workspaceId?: string): void {
 	for (const entry of sessions.values()) {
 		if (workspaceId !== undefined && entry.workspaceId !== workspaceId) continue;
 		if (entry.session.isStreaming) entry.subagentToolsRefreshPending = true;
-		else applySubagentTools(entry);
+		else refreshLiveTools(entry, applySubagentTools);
 	}
 }
 
@@ -1004,7 +1020,7 @@ export function refreshAgentReviewTool(workspaceId?: string): void {
 	for (const entry of sessions.values()) {
 		if (workspaceId !== undefined && entry.workspaceId !== workspaceId) continue;
 		if (entry.session.isStreaming) entry.reviewToolRefreshPending = true;
-		else applyReviewTool(entry);
+		else refreshLiveTools(entry, applyReviewTool);
 	}
 }
 
@@ -1098,7 +1114,7 @@ export function refreshExtensionTools(): void {
 	noteExtensionPolicy();
 	for (const entry of sessions.values()) {
 		if (entry.session.isStreaming) entry.extensionToolsRefreshPending = true;
-		else applyExtensionTools(entry);
+		else refreshLiveTools(entry, applyExtensionTools);
 		scheduleEntryStatePublish(entry);
 	}
 }
@@ -1285,6 +1301,7 @@ function runGatedReload(entry: Entry): Promise<void> {
 				entry.subagents.flushCompletions();
 				publishEntryState(entry);
 				if (reloaded) {
+					invalidateContext(entry);
 					restartMcpStatus(entry.session.sessionId);
 					reconsiderPendingReload(entry);
 				}
@@ -1582,9 +1599,9 @@ async function prepareSessionEntry(
 			} catch (error) {
 				log.warn(`session state settlement was not persisted for ${sessionId}`, error);
 			}
-			if (entry.subagentToolsRefreshPending) applySubagentTools(entry);
-			if (entry.reviewToolRefreshPending) applyReviewTool(entry);
-			if (entry.extensionToolsRefreshPending) applyExtensionTools(entry);
+			if (entry.subagentToolsRefreshPending) refreshLiveTools(entry, applySubagentTools);
+			if (entry.reviewToolRefreshPending) refreshLiveTools(entry, applyReviewTool);
+			if (entry.extensionToolsRefreshPending) refreshLiveTools(entry, applyExtensionTools);
 			reconsiderPendingReload(entry);
 			scheduleMcpStatusRefresh(sessionId);
 			void reconcileMcpSessions([sessionId]);

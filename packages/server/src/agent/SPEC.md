@@ -2206,6 +2206,9 @@ the `/mcp` command stay pi's; ThinkRail owns what a multi-session GUI host owes 
   Failure does not restart authoritative status or immediately drain another pending reload; a later
   reconciliation or explicit retry can recover without any config delta. Only a successful reload clears
   the marker and restarts status. Closing or disposed entries neither report failures nor restart.
+  The host publishes one session-scoped `context_invalidated` after a successful gated reload
+  reconciles tools, and on live settings changes that alter active tool membership. Registration and
+  intermediate tool changes inside the reload publish no separate invalidations.
   Reloads go through `session.reload()` behind a per-session reload gate: while a reload runs, every
   admission seam (`promptSession`, `steerSession`, `followUpSession`, `nudgeSession`, queue requeues,
   `respondToTool`, `sendReviewFixToSession`, `compactSession`) refuses with "reloading", and completion

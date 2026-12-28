@@ -53,6 +53,7 @@ import type {
 	WorkspaceKickoff,
 } from "@thinkrail/contracts";
 import {
+	CONTEXT_INVALIDATION_PROTOCOL_VERSION,
 	canMarkCompletionUnread,
 	compareProjectRank,
 	customMessageText,
@@ -838,8 +839,13 @@ function clearRetryTurns(rt: SessionRuntime, source: RetrySource): SessionRuntim
 
 const STATS_ENTRY_TYPES = new Set(["usage", "compaction", "branch_summary", "context_edit"]);
 
+function bumpStatsRefreshTick(rt: SessionRuntime): SessionRuntime {
+	return { ...rt, statsRefreshTick: rt.statsRefreshTick + 1 };
+}
+
 function invalidatesSessionStats(event: PiEvent): boolean {
 	return (
+		event.type === "context_invalidated" ||
 		event.type === "message_end" ||
 		event.type === "compaction_end" ||
 		event.type === "agent_settled" ||
@@ -4079,15 +4085,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 		}),
 	markSkillsSynced: (sessionId, syncedTick) =>
 		set((s) => {
-			const runtime = s.sessions[sessionId];
-			if (!runtime) return {};
+			if (!s.sessions[sessionId]) return {};
 			const synced = Math.max(s.skillsSyncedTickBySession[sessionId] ?? 0, syncedTick);
 			return {
 				skillsSyncedTickBySession: { ...s.skillsSyncedTickBySession, [sessionId]: synced },
-				sessions: {
-					...s.sessions,
-					[sessionId]: { ...runtime, statsRefreshTick: runtime.statsRefreshTick + 1 },
-				},
+				...((s.protocolVersion ?? 0) < CONTEXT_INVALIDATION_PROTOCOL_VERSION
+					? withRuntime(s, sessionId, bumpStatsRefreshTick)
+					: {}),
 			};
 		}),
 	updateFileTabContent: (workspaceId, id, content, meta, tick) =>
@@ -5186,9 +5190,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 		set((s) => withRuntime(s, sessionId, (rt) => ({ ...rt, thinkingLevel: level }))),
 	setStats: (sessionId, stats) => set((s) => withRuntime(s, sessionId, (rt) => ({ ...rt, stats }))),
 	invalidateSessionStats: (sessionId) =>
-		set((s) =>
-			withRuntime(s, sessionId, (rt) => ({ ...rt, statsRefreshTick: rt.statsRefreshTick + 1 })),
-		),
+		set((s) => withRuntime(s, sessionId, bumpStatsRefreshTick)),
 	setCommands: (sessionId, commands) =>
 		set((s) => withRuntime(s, sessionId, (rt) => ({ ...rt, commands }))),
 	setChatDraft: (sessionId, draft) =>

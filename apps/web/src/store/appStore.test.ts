@@ -1,6 +1,7 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
 import {
 	type AppConfig,
+	CONTEXT_INVALIDATION_PROTOCOL_VERSION,
 	DEFAULT_CONFIG,
 	type ExtUiRequest,
 	type HostUpdateNotice,
@@ -487,7 +488,21 @@ test("a settled model switch invalidates the chat's stats like a usage boundary,
 	expect(useAppStore.getState().sessions).toBe(sessions);
 });
 
-test("a settled resource reload invalidates the chat's stats together with marking its skills synced", () => {
+test("host context invalidation refreshes only its chat, once even on a web reload", () => {
+	useAppStore.setState({ protocolVersion: CONTEXT_INVALIDATION_PROTOCOL_VERSION });
+	const store = useAppStore.getState();
+	store.openChatSession("ws1", "a", null, "medium");
+	store.openChatSession("ws1", "b", null, "medium");
+	store.handlePiEvent({ type: "context_invalidated" }, "a");
+	expect(rt("a").statsRefreshTick).toBe(1);
+	expect(rt("b").statsRefreshTick).toBe(0);
+	store.markSkillsSynced("a", 3);
+	expect(useAppStore.getState().skillsSyncedTickBySession.a).toBe(3);
+	expect(rt("a").statsRefreshTick).toBe(1);
+});
+
+test("older hosts still refresh stats when the web finishes a resource reload", () => {
+	useAppStore.setState({ protocolVersion: CONTEXT_INVALIDATION_PROTOCOL_VERSION - 1 });
 	const store = useAppStore.getState();
 	store.openChatSession("ws1", "a", null, "medium");
 	const before = rt("a").statsRefreshTick;

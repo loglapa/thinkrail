@@ -314,6 +314,8 @@ Settings row against an older host. **`AppConfig.repeatHints`** (default `false`
     `session_info_changed` / `thinking_level_changed` / host-projected `entry_appended { entryType }`
     members, plus `bash_execution_update` — mirrored
     for union fidelity only; the host never calls `executeBash`, so the UI never receives it).
+    From **`CONTEXT_INVALIDATION_PROTOCOL_VERSION`** (v149), the host adds `context_invalidated`
+    for a session whose resource baseline needs a fresh read.
     Every message an event carries (`message_*`, `turn_end` with its `toolResults`, `agent_end.messages`) is
     typed as **`WireAgentMessage`** — `TranscriptMessage` plus the `WireBranchSummary` / `WireBashExecution`
     mirrors — never pi-agent-core's `AgentMessage`.

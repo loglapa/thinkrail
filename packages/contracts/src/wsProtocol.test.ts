@@ -31,6 +31,7 @@ import {
 	CHATS_PROTOCOL_VERSION,
 	CLIENT_ERROR_REPORT_PROTOCOL_VERSION,
 	CONTEXT_BREAKDOWN_PROTOCOL_VERSION,
+	CONTEXT_INVALIDATION_PROTOCOL_VERSION,
 	CONTEXT_WINDOW_SETTINGS_PROTOCOL_VERSION,
 	CONTINUATION_PROTOCOL_VERSION,
 	CUSTOM_ENDPOINT_API_PROTOCOL_VERSION,
@@ -1008,4 +1009,9 @@ test("the Resources layout tool is pinned to v147", () => {
 test("settling past attention and coordinated read/unread overrides are pinned to v148", () => {
 	expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(148);
 	expect(WORKSPACE_SETTLE_ATTENTION_PROTOCOL_VERSION).toBe(148);
+});
+
+test("host context invalidation is pinned to v149", () => {
+	expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(149);
+	expect(CONTEXT_INVALIDATION_PROTOCOL_VERSION).toBe(149);
 });

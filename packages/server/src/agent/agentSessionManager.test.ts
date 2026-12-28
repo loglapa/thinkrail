@@ -1823,9 +1823,25 @@ test("an idle chat adopts subagent policy changes, survives resource reload, and
 		});
 		sessionId = session.sessionId;
 
+		const invalidations = () =>
+			(events.get(session.sessionId) ?? []).filter(
+				(event) =>
+					typeof event === "object" &&
+					event !== null &&
+					"type" in event &&
+					event.type === "context_invalidated",
+			);
+		refreshSubagentTools(workspaceId);
+		expect(invalidations()).toHaveLength(0);
 		enabled = false;
 		refreshSubagentTools(workspaceId);
+		expect(invalidations()).toHaveLength(1);
+		refreshSubagentTools(workspaceId);
+		expect(invalidations()).toHaveLength(1);
 		await reloadSessionResources(sessionId);
+		expect(invalidations()).toHaveLength(2);
+		expect(await requestSessionReload(sessionId)).toBe("reloaded");
+		expect(invalidations()).toHaveLength(3);
 		fauxA.setResponses([(context) => fauxAssistantMessage(subagentToolState(context))]);
 		await promptSession(sessionId, "Check disabled tools.");
 		expect(seen(sessionId)).toContain("SUBAGENTS_OFF");
