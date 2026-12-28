@@ -1,5 +1,10 @@
 import type { NativeQuitHint } from "./nativeClient";
 
+export const QUIT_CONFIRMATION_PREFERENCE = {
+	key: "confirm-before-quitting",
+	enabled: (value: string | null | undefined) => value !== "false",
+} as const;
+
 export const QUIT_CONFIRMATION = { holdMs: 1200, doublePressMs: 500, pollMs: 40 } as const;
 
 export interface QuitConfirmationDependencies {

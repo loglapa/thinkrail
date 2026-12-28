@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
-import { type NativeQuitHint, QUIT_CONFIRMATION } from "@thinkrail/contracts";
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	type NativeQuitHint,
+	QUIT_CONFIRMATION,
+	QUIT_CONFIRMATION_PREFERENCE,
+} from "@thinkrail/contracts";
 import type { KeyState } from "./keyState";
+import { createDesktopPreferenceAdapter } from "./preferenceAdapter";
+import { PreferenceStore } from "./preferenceStore";
 import { createQuitShortcut } from "./quitShortcut";
 
 const {
@@ -38,7 +47,11 @@ const menuClick = keys(false, false, true);
 const keyOnly = keys(true, false);
 const both = keys(true, true);
 
-function harness(initialKeys: KeyState | null = both, hintVisible = true) {
+function harness(
+	initialKeys: KeyState | null = both,
+	hintVisible = true,
+	readPreference: (key: string) => string | undefined = () => undefined,
+) {
 	let time = 0;
 	let current = initialKeys;
 	let poll: (() => void) | null = null;
@@ -46,6 +59,7 @@ function harness(initialKeys: KeyState | null = both, hintVisible = true) {
 	let quits = 0;
 	const shortcut = createQuitShortcut({
 		readKeys: () => current,
+		readPreference,
 		canShowHint: () => hintVisible,
 		quit: () => {
 			quits += 1;
@@ -78,6 +92,64 @@ function harness(initialKeys: KeyState | null = both, hintVisible = true) {
 		polling: () => poll !== null,
 	};
 }
+
+test("Command-Q honors saved settings across restart, failed re-enable and retry", async () => {
+	const root = mkdtempSync(join(tmpdir(), "thinkrail-quit-"));
+	const path = join(root, "preferences.json");
+	const key = QUIT_CONFIRMATION_PREFERENCE.key;
+	function start() {
+		const store = new PreferenceStore(path);
+		const adapter = createDesktopPreferenceAdapter(store.read("local", "main"), {
+			write: () => {
+				throw new Error("unexpected one-way write");
+			},
+			remove: ({ key }) => store.remove("local", "main", key),
+			getQuitPreference: async () => store.readItem("local", "main", key) ?? null,
+			save: async (payload) => store.write("local", "main", payload.key, payload.value),
+		});
+		const h = harness(both, true, (name) => store.readItem("local", "main", name));
+		return { adapter, ...h };
+	}
+	try {
+		const first = start();
+		await first.adapter.setItemConfirmed(key, "false");
+		first.shortcut.press();
+		expect(first.quits()).toBe(1);
+
+		const restarted = start();
+		await restarted.adapter.quitPreferenceReady;
+		expect(restarted.adapter.getItem(key)).toBe("false");
+		renameSync(path, join(root, "backup"));
+		mkdirSync(path);
+		expect(await restarted.adapter.setItemConfirmed(key, "true")).toBe(false);
+		expect(restarted.adapter.getItem(key)).toBe("false");
+		restarted.shortcut.press();
+		expect(restarted.quits()).toBe(1);
+
+		rmSync(path, { recursive: true });
+		renameSync(join(root, "backup"), path);
+		expect(await restarted.adapter.setItemConfirmed(key, "true")).toBe(true);
+		expect(restarted.adapter.getItem(key)).toBe("true");
+		const restored = start();
+		await restored.adapter.quitPreferenceReady;
+		expect(restored.adapter.getItem(key)).toBe("true");
+		restored.shortcut.press();
+		expect(restored.quits()).toBe(0);
+		expect(restored.hints).toEqual(["armed"]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("disabling confirmation quits on the first held Command-Q and ignores repeats", () => {
+	const h = harness(both, true, () => "false");
+	h.shortcut.press();
+	expect(h.quits()).toBe(1);
+	expect(h.polling()).toBe(false);
+	h.shortcut.press();
+	expect(h.quits()).toBe(1);
+	expect(h.hints).toEqual(["quitting"]);
+});
 
 test("a menu click with no keys down quits directly", () => {
 	const h = harness(menuClick);

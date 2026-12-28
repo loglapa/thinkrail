@@ -23,6 +23,8 @@ export type DesktopRpc = {
 			minimizeWindow: { params: undefined; response: undefined };
 			toggleMaximizeWindow: { params: undefined; response: undefined };
 			closeWindow: { params: undefined; response: undefined };
+			getQuitPreference: { params: undefined; response: string | null | false };
+			savePreference: { params: { key: string; value: string }; response: boolean };
 			quitApp: { params: undefined; response: undefined };
 			checkForUpdates: { params: undefined; response: undefined };
 			downloadUpdate: { params: undefined; response: undefined };

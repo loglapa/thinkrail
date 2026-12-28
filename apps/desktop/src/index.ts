@@ -2,11 +2,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type {
-	NativeCommand,
-	NativeOpenFileRequest,
-	NativeQuitHint,
-	NativeWindowState,
+import {
+	type NativeCommand,
+	type NativeOpenFileRequest,
+	type NativeQuitHint,
+	type NativeWindowState,
+	QUIT_CONFIRMATION_PREFERENCE,
 } from "@thinkrail/contracts";
 import { resolveShellEnv } from "@thinkrail/shared/shellEnv";
 import { channel, posthogProjectKey, version } from "@thinkrail/shared/version";
@@ -199,6 +200,8 @@ function writeReady(path: string, payload: unknown): void {
 
 async function start(): Promise<void> {
 	setWindowsAppUserModelId();
+	const userData = desktopUserData();
+	const preferences = new PreferenceStore(join(userData, "preferences.json"));
 	const savedLabels = readNativeLabels(nativeLabelsPath());
 	let dialogLabels: DesktopDialogLabels = readDialogLabels(savedLabels);
 	const applicationMenuInstalled = installDesktopApplicationMenu(
@@ -216,8 +219,10 @@ async function start(): Promise<void> {
 		const timer = setInterval(callback, ms);
 		return () => clearInterval(timer);
 	}
+	const readPreference = (key: string) => preferences.readItem(BACKEND_PROFILE_ID, WINDOW_ID, key);
 	const quitShortcut = createQuitShortcut({
 		readKeys,
+		readPreference,
 		canShowHint: () => menuTarget?.hintVisible() ?? false,
 		quit: () => {
 			if (startupQuitCoordinator) void startupQuitCoordinator.quit();
@@ -243,7 +248,6 @@ async function start(): Promise<void> {
 		runtimeDir,
 		ptyLibraryName(runtimeTarget(process.platform, process.arch)),
 	);
-	const userData = desktopUserData();
 	const pendingInstallVersion = readPendingInstallVersion(userData);
 	const neutral = process.env.THINKRAIL_DESKTOP_E2E_HOST === "1";
 	const updateController = await createElectrobunUpdateController({
@@ -297,7 +301,6 @@ async function start(): Promise<void> {
 	});
 	const origin = `http://127.0.0.1:${host.port}`;
 	const routes = new RouteStore(join(userData, "routes.json"));
-	const preferences = new PreferenceStore(join(userData, "preferences.json"));
 	const pageZoom = new PageZoomStore(join(userData, "page-zoom.json"), (error) =>
 		desktopError("page_zoom", "could not save the page zoom", error),
 	);
@@ -333,10 +336,28 @@ async function start(): Promise<void> {
 		setPageZoom: (zoom) => mainWindow.setPageZoom(zoom),
 		settle: (zoom) => commitPageZoom(zoom, "gesture"),
 	});
+	function savePreference(payload: unknown): boolean {
+		const preference = readDesktopPreferenceWrite(payload);
+		if (neutral || !preference) return false;
+		const saved = preferences.write(
+			BACKEND_PROFILE_ID,
+			WINDOW_ID,
+			preference.key,
+			preference.value,
+		);
+		if (!saved) console.error("[desktop] could not save a local preference");
+		return saved;
+	}
 	const rpc = BrowserView.defineRPC<DesktopRpc>({
 		maxRequestTime: 5000,
 		handlers: {
 			requests: {
+				getQuitPreference: () => {
+					if (neutral) return null;
+					const value = readPreference(QUIT_CONFIRMATION_PREFERENCE.key);
+					return preferences.available ? (value ?? null) : false;
+				},
+				savePreference,
 				getUpdateState: () => updateController.getState(),
 				getWindowState: (): NativeWindowState => readNativeWindowState(mainWindow),
 				minimizeWindow: (): undefined => {
@@ -397,16 +418,7 @@ async function start(): Promise<void> {
 				routeChanged: ({ hash }) => {
 					if (!neutral) routes.write(BACKEND_PROFILE_ID, WINDOW_ID, hash);
 				},
-				preferenceWrite: (payload) => {
-					if (neutral) return;
-					const preference = readDesktopPreferenceWrite(payload);
-					if (
-						preference &&
-						!preferences.write(BACKEND_PROFILE_ID, WINDOW_ID, preference.key, preference.value)
-					) {
-						console.error("[desktop] could not save a local preference");
-					}
-				},
+				preferenceWrite: savePreference,
 				preferenceRemove: (payload) => {
 					if (neutral) return;
 					const preference = readDesktopPreferenceRemove(payload);

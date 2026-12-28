@@ -26,7 +26,7 @@ function chord(code: string, overrides: Partial<KeyboardEvent> = {}) {
 	};
 }
 
-function harness(platform: ShortcutPlatform = "linux") {
+function harness(platform: ShortcutPlatform = "linux", confirmBeforeQuitting = true) {
 	let time = 0;
 	let poll: (() => void) | null = null;
 	const hints: NativeQuitHint[] = [];
@@ -35,6 +35,7 @@ function harness(platform: ShortcutPlatform = "linux") {
 		platform,
 		closeItem: () => log.push("close-item"),
 		openSettings: () => log.push("open-settings"),
+		confirmBeforeQuitting: () => confirmBeforeQuitting,
 		quit: () => log.push("quit"),
 		onQuitHint: (hint) => hints.push(hint),
 		isInTerminal: (target) => target === TERMINAL,
@@ -211,6 +212,19 @@ test("Ctrl+, runs open-settings once per press, inside a terminal too", () => {
 });
 
 describe("linux quit confirmation", () => {
+	test("with confirmation off Ctrl+Q quits on keydown and can retry after a refusal", () => {
+		const h = harness("linux", false);
+		expect(h.keydown("KeyQ")).toBe(true);
+		expect(h.log).toEqual(["quit"]);
+		h.keydown("KeyQ", { repeat: true });
+		h.keyup("KeyQ");
+		expect(h.hints).toEqual(["quitting"]);
+		expect(h.log).toEqual(["quit"]);
+		h.shortcuts.resetQuit();
+		h.keydown("KeyQ");
+		expect(h.log).toEqual(["quit", "quit"]);
+	});
+
 	test("a second press inside the window quits on KeyQ release, once", () => {
 		const h = harness();
 		h.keydown("KeyQ");

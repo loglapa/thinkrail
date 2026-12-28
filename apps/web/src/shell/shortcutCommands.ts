@@ -86,6 +86,7 @@ export interface WebShortcutsOptions extends Pick<QuitConfirmationDependencies, 
 	platform: ShortcutPlatform;
 	closeItem(): void;
 	openSettings(): void;
+	confirmBeforeQuitting(): boolean;
 	quit(): void;
 	onQuitHint(hint: NativeQuitHint): void;
 	isInTerminal(target: EventTarget | null): boolean;
@@ -104,7 +105,10 @@ export function createWebShortcuts(options: WebShortcutsOptions) {
 	const handlers: Record<ShortcutCommandId, () => void> = {
 		"close-item": options.closeItem,
 		"open-settings": options.openSettings,
-		quit: () => quitConfirmation.press(true),
+		quit: () => {
+			if (options.confirmBeforeQuitting()) quitConfirmation.press(true);
+			else quitConfirmation.quitNow();
+		},
 	};
 
 	function keydown(event: ShortcutKeyEvent) {

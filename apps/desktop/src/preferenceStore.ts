@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
 	isDesktopPreferenceKey,
@@ -54,7 +54,7 @@ function validPersistedScopeKey(value: string): boolean {
 	}
 }
 
-function readDocument(path: string): PreferenceDocument {
+function readDocument(path: string): PreferenceDocument | null {
 	try {
 		if (statSync(path).size > MAX_PREFERENCE_DOCUMENT_BYTES) return emptyDocument();
 		const value = JSON.parse(readFileSync(path, "utf8")) as unknown;
@@ -88,8 +88,12 @@ function readDocument(path: string): PreferenceDocument {
 			version: PREFERENCE_VERSION,
 			preferences: Object.fromEntries(preferenceEntries),
 		};
-	} catch {
-		return emptyDocument();
+	} catch (error) {
+		if (error instanceof SyntaxError) return emptyDocument();
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+			return emptyDocument();
+		}
+		return null;
 	}
 }
 
@@ -126,18 +130,37 @@ function persistDocument(path: string, document: PreferenceDocument): boolean {
 
 export class PreferenceStore {
 	readonly #path: string;
-	#document: PreferenceDocument;
+	#document: PreferenceDocument | null;
 
 	constructor(path: string) {
 		this.#path = path;
-		this.#document = existsSync(path) ? readDocument(path) : emptyDocument();
+		this.#document = readDocument(path);
+	}
+
+	#load() {
+		this.#document ??= readDocument(this.#path);
+		return this.#document;
+	}
+
+	get available() {
+		return this.#document !== null;
 	}
 
 	read(backendProfileId: unknown, windowId: unknown): Record<string, string> {
 		const key = scopeKey(backendProfileId, windowId);
 		if (!key) return {};
-		const preferences = this.#document.preferences[key];
+		const preferences = this.#load()?.preferences[key];
 		return preferences ? Object.fromEntries(Object.entries(preferences)) : {};
+	}
+
+	readItem(
+		backendProfileId: unknown,
+		windowId: unknown,
+		preferenceKey: string,
+	): string | undefined {
+		const key = scopeKey(backendProfileId, windowId);
+		const scope = key ? this.#load()?.preferences[key] : undefined;
+		return scope && Object.hasOwn(scope, preferenceKey) ? scope[preferenceKey] : undefined;
 	}
 
 	write(
@@ -150,19 +173,18 @@ export class PreferenceStore {
 		if (!key || !isDesktopPreferenceKey(preferenceKey) || !isDesktopPreferenceValue(value)) {
 			return false;
 		}
-		const existingScope = this.#document.preferences[key];
+		const document = this.#load();
+		if (!document) return false;
+		const existingScope = document.preferences[key];
 		if (existingScope && Object.hasOwn(existingScope, preferenceKey)) {
 			if (existingScope[preferenceKey] === value) return true;
 		} else {
-			if (totalPreferenceCount(this.#document) >= MAX_PREFERENCES) return false;
-			if (
-				!existingScope &&
-				Object.keys(this.#document.preferences).length >= MAX_PREFERENCE_SCOPES
-			) {
+			if (totalPreferenceCount(document) >= MAX_PREFERENCES) return false;
+			if (!existingScope && Object.keys(document.preferences).length >= MAX_PREFERENCE_SCOPES) {
 				return false;
 			}
 		}
-		const next = cloneDocument(this.#document);
+		const next = cloneDocument(document);
 		const nextScope = next.preferences[key] ?? {};
 		Object.defineProperty(nextScope, preferenceKey, {
 			value,
@@ -179,9 +201,11 @@ export class PreferenceStore {
 	remove(backendProfileId: unknown, windowId: unknown, preferenceKey: unknown): boolean {
 		const key = scopeKey(backendProfileId, windowId);
 		if (!key || !isDesktopPreferenceKey(preferenceKey)) return false;
-		const existingScope = this.#document.preferences[key];
+		const document = this.#load();
+		if (!document) return false;
+		const existingScope = document.preferences[key];
 		if (!existingScope || !Object.hasOwn(existingScope, preferenceKey)) return true;
-		const next = cloneDocument(this.#document);
+		const next = cloneDocument(document);
 		const nextScope = next.preferences[key];
 		if (!nextScope) return true;
 		delete nextScope[preferenceKey];

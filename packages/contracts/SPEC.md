@@ -101,7 +101,7 @@ the palette ranks with — kept here so host-side search can rank with the same 
   `NativeClipboardContent` / `NativeClipboardFile` / `NativeClipboardBridge`, and `NativeMenuBridge`
   (translated native menu labels), the optional shell-local desktop capabilities); `attachments` (§ Chat
   attachments);
-  `QUIT_CONFIRMATION` + **`createQuitConfirmation`** + `QuitConfirmationDependencies` from `quitConfirmation`;
+  `QUIT_CONFIRMATION_PREFERENCE` + `QUIT_CONFIRMATION` + **`createQuitConfirmation`** + `QuitConfirmationDependencies` from `quitConfirmation`;
   **`matchFields`** + `parseMatchTerms` + `foldMatchText` + `MATCH_TIER` and the `Match*` types from
   `match` (the one search matcher: fixed tiers exact > prefix > word start/camel hump/acronym > substring >
   bounded subsequence of at least three characters > `content` for a body or message match, every term
@@ -981,11 +981,12 @@ Settings row against an older host. **`AppConfig.repeatHints`** (default `false`
   connection has none of these bridges and renders none of their affordances.
 - **quitConfirmation.ts** — the single home of the quit-confirmation gesture shared by the desktop main
   process (macOS Cmd+Q, key state polled through CoreGraphics) and the web shell (Linux Ctrl+Q, key state
-  from keydown/keyup). `QUIT_CONFIRMATION` holds the 1200 ms hold, 500 ms double-press window (measured from
+  from keydown/keyup). `QUIT_CONFIRMATION_PREFERENCE` defines the desktop key and default-on decoding.
+  `QUIT_CONFIRMATION` holds the 1200 ms hold, 500 ms double-press window (measured from
   the first release), and 40 ms poll. `createQuitConfirmation` is the state machine over injected
   `readHeld` / `canShowHint` / `now` / `every` / `onHint` / `quit`: `press(held)`, `sync()` (re-read held
   now), `cancel()` (a confirmed gesture quits, an unconfirmed one hides), idempotent `quitNow()`, and `reset()` (back to idle, hint hidden; for a client whose quit request failed). A
-  quit fires only once the chord is released. It lives here, not in `shared`, because `apps/web` may import
+  confirmed gesture quits on release. With confirmation disabled, `quitNow()` quits immediately. It lives here, not in `shared`, because `apps/web` may import
   only contracts and two copies of the gesture would drift; it is framework-free and touches no global,
   so it stays within the no-runtime-deps rule. Each client keeps only a thin key-state adapter.
 - **`HostUpdateNotice`** — the optional host-wire CLI lifecycle: current version, newer available version,

@@ -1,8 +1,19 @@
 import { expect, test } from "bun:test";
 import type { NativeQuitHint } from "./nativeClient";
-import { createQuitConfirmation, QUIT_CONFIRMATION } from "./quitConfirmation";
+import {
+	createQuitConfirmation,
+	QUIT_CONFIRMATION,
+	QUIT_CONFIRMATION_PREFERENCE,
+} from "./quitConfirmation";
 
 const { holdMs, doublePressMs, pollMs } = QUIT_CONFIRMATION;
+
+test("only an explicit false disables quit confirmation", () => {
+	for (const value of [undefined, null, "", "true", "invalid"]) {
+		expect(QUIT_CONFIRMATION_PREFERENCE.enabled(value)).toBe(true);
+	}
+	expect(QUIT_CONFIRMATION_PREFERENCE.enabled("false")).toBe(false);
+});
 
 function harness(hintVisible = true) {
 	let time = 0;

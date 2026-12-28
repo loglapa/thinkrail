@@ -28,9 +28,17 @@ import {
 import type { MessageKey } from "@thinkrail/locales";
 import type { Translator } from "@thinkrail/locales/react";
 import { useShallow } from "zustand/react/shallow";
-import { readNativePageZoomBridge } from "@/lib";
+import { getStablePreferenceAdapter } from "@/clientPreferences";
+import { platformFamily, readNativePageZoomBridge } from "@/lib";
 import { SettingsSection, selectActiveWorkspace, useAppStore } from "@/store";
 import type { SettingsNavGroup } from "./settingsNav";
+
+export function quitShortcutPreferences() {
+	const platform = platformFamily();
+	if (platform !== "apple" && platform !== "linux") return null;
+	const adapter = getStablePreferenceAdapter();
+	return typeof adapter?.setItemConfirmed === "function" ? adapter : null;
+}
 
 export interface SettingsCatalogContext {
 	readonly protocolVersion: number | null;
@@ -40,6 +48,7 @@ export interface SettingsCatalogContext {
 	readonly voiceFiles: boolean;
 	readonly survey: boolean;
 	readonly pageZoom: boolean;
+	readonly quitShortcut: boolean;
 }
 
 export function useSettingsCatalogContext(): SettingsCatalogContext {
@@ -55,6 +64,7 @@ export function useSettingsCatalogContext(): SettingsCatalogContext {
 			voiceFiles: (s.speech?.diskBytes ?? 0) > 0,
 			survey: s.inAppSurvey !== null,
 			pageZoom: readNativePageZoomBridge() !== null,
+			quitShortcut: quitShortcutPreferences() !== null,
 		})),
 	);
 }
@@ -575,6 +585,14 @@ export const SETTING = {
 		label: "settings.keyboard.doubleShift",
 		description: "settings.keyboard.doubleShiftHint",
 		keywords: ["shortcut", "palette", "shift"],
+	},
+	confirmBeforeQuitting: {
+		id: "confirm-before-quitting",
+		section: SettingsSection.Keyboard,
+		label: "settings.keyboard.confirmBeforeQuitting",
+		description: "settings.keyboard.confirmBeforeQuittingHint",
+		keywords: ["quit", "exit", "cmd+q", "ctrl+q"],
+		when: (context: SettingsCatalogContext) => context.quitShortcut,
 	},
 	keyboardShortcuts: {
 		id: "keyboard-shortcuts",

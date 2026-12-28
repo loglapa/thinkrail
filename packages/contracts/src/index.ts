@@ -160,7 +160,11 @@ export {
 	sameModel,
 } from "./piProtocol";
 export type { QuitConfirmationDependencies } from "./quitConfirmation";
-export { createQuitConfirmation, QUIT_CONFIRMATION } from "./quitConfirmation";
+export {
+	createQuitConfirmation,
+	QUIT_CONFIRMATION,
+	QUIT_CONFIRMATION_PREFERENCE,
+} from "./quitConfirmation";
 export type { SearchFieldSource } from "./searchFields";
 export { searchHitFields } from "./searchFields";
 export type * from "./speech";

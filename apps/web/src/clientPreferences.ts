@@ -1,6 +1,8 @@
 export interface StablePreferenceAdapter {
 	getItem(key: string): string | null;
 	setItem(key: string, value: string): void;
+	readonly quitPreferenceReady?: Promise<void>;
+	setItemConfirmed?(key: string, value: string): Promise<boolean>;
 	removeItem(key: string): void;
 }
 
