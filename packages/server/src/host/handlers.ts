@@ -553,7 +553,7 @@ export const workspaceCreationHandoff: CreationHandoff = async (workspace, kicko
 			...(kickoff.model ? { model: kickoff.model } : {}),
 			...(kickoff.thinkingLevel ? { thinkingLevel: kickoff.thinkingLevel } : {}),
 		},
-		{ pick: !internal },
+		{ pick: !internal, workspaceAssignment: internal },
 	);
 	const { sessionId } = chat;
 	if (!kickoff.text && !kickoff.images?.length) return chat;

@@ -745,8 +745,10 @@ file is written first, so a reload that throws (a closed or unknown chat) is log
       through `chatSession.ts#startChatSession` and sends the prompt. The base is the dialog's default
       (`listBranches().defaultBranch` plus its prefetch — not the creation's checkout-HEAD fallback), the
       name an auto `workspace-N` that the child renames itself through `set_title`. The first prompt is
-      plain text, so pi's own `/template` and `/skill:` expansion applies. The tool returns once the new
-      chat's prompt passed pi's preflight, with the chat's model and effort from the hand-off's outcome
+      plain text, so pi's own `/template` and `/skill:` expansion applies. Only an agent-origin hand-off
+      marks the initial chat as a delegated assignment at session creation, separately from the prompt.
+      The tool returns once the new chat's prompt passes pi's preflight, with the chat's model and
+      effort from the hand-off's outcome
       (host-only; the `creationRemoved` push carries just `sessionId` / `kickoffError`).
     - Projects are the open repositories, matched by id, slug or name (default: the caller's). The
       Chats container is never one ([[submodule-server-workspaces]]): it is never resolved or listed,

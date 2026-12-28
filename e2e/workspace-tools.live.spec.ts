@@ -12,23 +12,81 @@ import {
 } from "./fixtures/app";
 import { git, gitText } from "./fixtures/git";
 import { E2E_DATA_DIR } from "./fixtures/paths";
+import { readSession, toolCalls } from "./fixtures/skillCompaction";
 import { E2eWire } from "./fixtures/wire";
 
 function persistedWorkspaces(): Workspace[] {
 	return JSON.parse(readFileSync(join(E2E_DATA_DIR, "workspaces.json"), "utf8")) as Workspace[];
 }
 
-test("a side-workspace request starts a real workspace whose chat runs, and status reports it", {
+function recordedStarts(workspace: Workspace) {
+	return readSession(workspace.worktreePath)
+		.flatMap(toolCalls)
+		.filter((call) => call.name === "start_workspace");
+}
+
+test("three parallel assignments use their own worktrees despite inherited isolation wording", {
 	tag: "@agent",
 }, async ({ page }) => {
-	test.setTimeout(300_000);
+	test.setTimeout(360_000);
+	const spawner = await openWorkspaceChat(page);
+	const before = new Set(persistedWorkspaces().map((workspace) => workspace.id));
+	const children = () => persistedWorkspaces().filter((workspace) => !before.has(workspace.id));
+	const tasks = [
+		{ kickoff: "Implement task A in an independent workspace.", cue: "independent workspace" },
+		{ kickoff: "在独立 workspace 中实现任务 B。", cue: "在独立 workspace 中实现" },
+		{ kickoff: "Implement task C in a parallel workspace.", cue: "parallel workspace" },
+	].map((task, index) => ({ ...task, marker: `marker-${index}` }));
+	await page
+		.getByTestId("chat-input")
+		.fill(
+			"Start three independent workspaces in parallel from the same committed default branch. " +
+				"Call start_workspace three times in one response, passing these exact prompts, one per workspace. Then stop.\n" +
+				tasks
+					.map(({ kickoff, marker }) => `${kickoff} Write only the line ${marker} to RESULT.md.`)
+					.join("\n"),
+		);
+	await page.getByTestId("chat-send").click();
+	const done = page.locator('[data-testid="turn-divider-status"][data-outcome="done"]');
+	const cards = page.getByTestId("tool-start-workspace");
+	await expect(cards).toHaveCount(3, { timeout: 150_000 });
+	await expect(done).toHaveCount(1, { timeout: 150_000 });
+	expect(children()).toHaveLength(3);
+	const parent = page.locator(`[data-focus-row="${spawner.id}"]`);
+	const visited = new Set<string>();
+	for (const { marker, cue } of tasks) {
+		const card = cards.filter({ hasText: marker });
+		await expect(card).toContainText(cue);
+		await card.getByTestId("start-workspace-open").click();
+		await expect(activeWorktreeRow(page)).not.toHaveAttribute("data-focus-row", spawner.id);
+		await expect(done).toHaveCount(1, { timeout: 150_000 });
+		const id = await activeWorktreeRow(page).getAttribute("data-focus-row");
+		const child = children().find((workspace) => workspace.id === id);
+		if (!child) throw new Error(`Missing assigned workspace ${id}`);
+		visited.add(child.id);
+		expect(recordedStarts(child)).toHaveLength(0);
+		expect(readFileSync(join(child.worktreePath, "RESULT.md"), "utf8").trim()).toBe(marker);
+		await parent.getByRole("treeitem").click();
+		await expect(cards).toHaveCount(3);
+	}
+	expect(recordedStarts(spawner)).toHaveLength(3);
+	expect(visited.size).toBe(3);
+	expect(children()).toHaveLength(3);
+	expect(existsSync(join(spawner.worktreePath, "RESULT.md"))).toBe(false);
+});
+
+test("a side workspace reports status and can delegate a distinct follow-up", {
+	tag: "@agent",
+}, async ({ page }) => {
+	test.setTimeout(480_000);
 	const spawner = await openWorkspaceChat(page);
 	const before = new Set(persistedWorkspaces().map((workspace) => workspace.id));
 
 	await page
 		.getByTestId("chat-input")
 		.fill(
-			"Do this in a side workspace, not here: create a file SIDE.md whose only content is the line `side marker`. " +
+			"Do this in a side workspace, not here. Pass this exact prompt to its chat: " +
+				'"在独立 workspace 中实现任务 A。Create a file SIDE.md whose only content is the line `side marker`." ' +
 				"After starting it, check that workspace's status once and tell me its chat state.",
 		);
 	await page.getByTestId("chat-send").click();
@@ -36,6 +94,7 @@ test("a side-workspace request starts a real workspace whose chat runs, and stat
 	const card = page.locator('[data-testid="tool-card"][data-tool="start_workspace"]').first();
 	await expect(card).toHaveAttribute("data-status", "done", { timeout: 120_000 });
 	await expect(card.getByTestId("tool-start-workspace")).toContainText("SIDE.md");
+	await expect(card.getByTestId("tool-start-workspace")).toContainText("在独立 workspace 中实现");
 
 	await expect
 		.poll(() => persistedWorkspaces().filter((workspace) => !before.has(workspace.id)).length, {
@@ -62,11 +121,45 @@ test("a side-workspace request starts a real workspace whose chat runs, and stat
 	expect(existsSync(join(spawner.worktreePath, "SIDE.md"))).toBe(false);
 
 	await card.getByTestId("start-workspace-open").click();
-	await expect(activeWorktreeRow(page).getByTestId("workspace-name")).toHaveText(
-		persistedWorkspaces().find((workspace) => workspace.id === child.id)?.name ?? child.name,
-		{ timeout: 20_000 },
-	);
+	await expect(activeWorktreeRow(page)).toHaveAttribute("data-focus-row", child.id);
 	await expect(page.locator('[data-testid="editor-tab"][data-kind="chat"]')).toHaveCount(1);
+	await expect(page.getByTestId("turn-divider-status").last()).toHaveAttribute(
+		"data-outcome",
+		"done",
+		{ timeout: 150_000 },
+	);
+	expect(recordedStarts(child)).toHaveLength(0);
+	expect(persistedWorkspaces().filter((workspace) => !before.has(workspace.id))).toHaveLength(1);
+
+	await page
+		.getByTestId("chat-input")
+		.fill(
+			"Start a new workspace for a distinct documentation task. Have its chat write the line " +
+				"'reference marker' to REFERENCE.md. Leave SIDE.md here unchanged.",
+		);
+	await page.getByTestId("chat-send").click();
+	await expect(card).toHaveAttribute("data-status", "done", { timeout: 120_000 });
+	await expect(
+		page.locator('[data-testid="turn-divider-status"][data-outcome="done"]'),
+	).toHaveCount(2, { timeout: 120_000 });
+	expect(recordedStarts(child)).toHaveLength(1);
+	const nested = persistedWorkspaces().find(
+		(workspace) => !before.has(workspace.id) && workspace.id !== child.id,
+	);
+	if (!nested) throw new Error("Missing nested documentation workspace");
+	await card.getByTestId("start-workspace-open").click();
+	await expect(activeWorktreeRow(page)).toHaveAttribute("data-focus-row", nested.id);
+	await expect(page.getByTestId("turn-divider-status").last()).toHaveAttribute(
+		"data-outcome",
+		"done",
+		{ timeout: 150_000 },
+	);
+	expect(readFileSync(join(nested.worktreePath, "REFERENCE.md"), "utf8")).toContain(
+		"reference marker",
+	);
+	expect(recordedStarts(nested)).toHaveLength(0);
+	expect(existsSync(join(child.worktreePath, "REFERENCE.md"))).toBe(false);
+	expect(persistedWorkspaces().filter((workspace) => !before.has(workspace.id))).toHaveLength(2);
 });
 
 function persistedProjects(): Project[] {

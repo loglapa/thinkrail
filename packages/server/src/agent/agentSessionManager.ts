@@ -178,6 +178,7 @@ import {
 	selectForToolCall,
 	setExtUiStateChanged,
 } from "./webUiContext";
+import { WORKSPACE_ASSIGNMENT, workspaceAssignmentExtension } from "./workspaceTools";
 
 const log = logger("agent");
 
@@ -1371,6 +1372,7 @@ export async function applyPiResourceTrust(
 }
 
 export interface CreateSessionInput {
+	workspaceAssignment?: boolean;
 	cwd: string;
 	workspaceId: string;
 	model?: WireModel;
@@ -1725,10 +1727,13 @@ export async function createSession(input: CreateSessionInput): Promise<CreateSe
 			if (!input.modelOptional) throw err;
 		}
 	}
+	const sessionManager = sessionManagerFactory(input.cwd);
+	if (input.workspaceAssignment) sessionManager.appendCustomEntry(WORKSPACE_ASSIGNMENT, true);
 	return createParentSession(
 		{
 			cwd: input.cwd,
-			sessionManager: sessionManagerFactory(input.cwd),
+			sessionManager,
+			workspaceAssignment: !!input.workspaceAssignment,
 			settingsManager,
 			...(model ? { model } : {}),
 			...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
@@ -1741,6 +1746,7 @@ export async function createSession(input: CreateSessionInput): Promise<CreateSe
 }
 
 type ParentSessionOptions = CreateAgentSessionOptions & {
+	workspaceAssignment: boolean;
 	cwd: string;
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
@@ -1769,7 +1775,7 @@ async function createParentSessionInternal(
 	lifecycleToken: WorkspaceLifecycleToken,
 	announceCreation = false,
 ): Promise<CreateSessionResult> {
-	const { unavailableSavedModel, ...agentOptions } = options;
+	const { unavailableSavedModel, workspaceAssignment, ...agentOptions } = options;
 	const { sessionManager, settingsManager, cwd } = agentOptions;
 	const sessionId = sessionManager.getSessionId();
 	const toolResponseWaiters = createToolResponseWaiters(() =>
@@ -1840,6 +1846,7 @@ async function createParentSessionInternal(
 					...mcpHost.extensions,
 					extraUsageModelSelectExtension(sessionId),
 					withoutSpecRule(workspaceId),
+					...(workspaceAssignment ? [workspaceAssignmentExtension] : []),
 				],
 				{ ...toolResponseSessionServices(toolResponseWaiters), workspaceFiles },
 			),
@@ -2463,10 +2470,10 @@ async function openDiskSession(
 		skillAdmissionResolver(workspaceId).piResourceTrusted,
 	);
 	const sessionManager = SessionManager.open(info.path);
+	const branch = sessionManager.getBranch();
+	const root = branch[0];
 	const persistedModel = persistedSessionModelRef(
-		piBranchSelection(sessionManager.getBranch(), (provider, id) =>
-			generation.runtime.getModel(provider, id),
-		),
+		piBranchSelection(branch, (provider, id) => generation.runtime.getModel(provider, id)),
 	);
 	let exactModel: Model<string> | undefined;
 	let unavailableSavedModel: SavedModelRef | undefined;
@@ -2486,6 +2493,7 @@ async function openDiskSession(
 			cwd,
 			sessionManager,
 			settingsManager,
+			workspaceAssignment: root?.type === "custom" && root.customType === WORKSPACE_ASSIGNMENT,
 			...(exactModel ? { model: exactModel } : {}),
 			...(unavailableSavedModel ? { unavailableSavedModel } : {}),
 		},

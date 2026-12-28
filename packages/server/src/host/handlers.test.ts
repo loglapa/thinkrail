@@ -51,10 +51,14 @@ import {
 	type CreateSessionResult,
 	configurePiRuntime,
 	disposeAllSessions,
+	ensureSessionAttached,
 	getPiRuntimeGeneration,
 	getSessionState,
+	hasBusySession,
+	hasSession,
 	initializeSessionStates,
 	promptSession,
+	removeSession,
 	setSessionManagerFactory,
 	setSessionProjectResolver,
 	setSessionStatePublisher,
@@ -78,6 +82,7 @@ import { setTrashImplementationForTests } from "../trash";
 import { setWatchPublisher, stopAllWatches } from "../watch";
 import {
 	awaitWorkspaceCreation,
+	createWorkspaceWithChat,
 	getWorkspace,
 	recordWorkspaceActivity,
 	setWorkspaceCreationHandoff,
@@ -1399,6 +1404,69 @@ test("skill and template previews read the selected base branch instead of the c
 	expect(
 		names(await handleRequest("skill.list", { projectId: "p1", baseRef: "gone" }, CTX)),
 	).not.toContain("skill:upgrade");
+});
+
+test.each([
+	{ agent: true, text: "Implement task A in an independent workspace." },
+	{ agent: true, text: "在独立 workspace 中实现任务 B。" },
+	{ agent: true, text: "Implement task C in a parallel workspace." },
+	{ agent: false, text: "Implement task A in an independent workspace." },
+])("workspace kickoff separates ownership from prompt %j", async ({ agent, text }) => {
+	const cleanup = await setupDefaultModelRuntime();
+	setWorkspaceCreationHandoff(workspaceCreationHandoff);
+	try {
+		const models = (await handleRequest("model.list", {}, CTX)) as WireModel[];
+		const model = models.find((item) => item.provider === "handler");
+		if (!model) throw new Error("handler test model was not available");
+		const received: { assignment: string; user: string }[] = [];
+		const captureTurn = () =>
+			handlerFaux?.setResponses([
+				(context) => {
+					const system = context.messages.find((message) => message.role === "system");
+					const sections = system?.role === "system" ? system.sections : undefined;
+					const user = context.messages.find((message) => message.role === "user");
+					received.push({
+						assignment: sections?.["thinkrail-workspace-assignment"] ?? "",
+						user: JSON.stringify(user),
+					});
+					return { ...fauxAssistantMessage("done"), provider: model.provider, model: model.id };
+				},
+			]);
+		captureTurn();
+		const result = await createWorkspaceWithChat("p1", {
+			baseRef: "main",
+			kickoff: { text, model },
+			...(agent ? { origin: "agent" } : {}),
+		});
+		expect(result.kickoffError).toBeUndefined();
+		const { sessionId, workspace } = result;
+		if (!sessionId) throw new Error("Missing kickoff session");
+		const deadline = Date.now() + 3_000;
+		while (hasBusySession(workspace.id) && Date.now() < deadline) await Bun.sleep(10);
+		expect(hasBusySession(workspace.id)).toBe(false);
+		expect(received).toHaveLength(1);
+		const first = received[0];
+		if (!first) throw new Error("Missing kickoff request");
+		const { assignment, user } = first;
+		expect(user).toContain(text);
+		if (agent) {
+			expect(assignment).toContain("You own that work here");
+			expect(assignment).toContain("Do not dispatch the same assignment again");
+			expect(assignment).toContain("actual deliverables or a concrete blocker");
+		} else expect(assignment).toBe("");
+
+		await removeSession(sessionId);
+		expect(hasSession(sessionId)).toBe(false);
+		expect(await ensureSessionAttached(sessionId, workspace.id, workspace.worktreePath)).toBe(true);
+		captureTurn();
+		await promptSession(sessionId, "Continue the assignment.");
+		expect(received).toHaveLength(2);
+		expect(received[1]?.assignment).toBe(assignment);
+	} finally {
+		setWorkspaceCreationHandoff(null);
+		disposeAllSessions();
+		cleanup();
+	}
 });
 
 test("a background create hands the finished workspace a terminal and the held chat", async () => {

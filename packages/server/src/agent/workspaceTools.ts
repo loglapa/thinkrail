@@ -9,6 +9,7 @@ import { type Static, Type } from "typebox";
 
 export const START_WORKSPACE_TOOL_NAME = "start_workspace";
 export const WORKSPACE_STATUS_TOOL_NAME = "workspace_status";
+export const WORKSPACE_ASSIGNMENT = "thinkrail-workspace-assignment";
 
 export const StartWorkspaceSchema = Type.Object({
 	prompt: Type.String({
@@ -109,10 +110,11 @@ export function setWorkspaceToolsHost(next: WorkspaceToolsHost | null): void {
 }
 
 const START_GUIDELINES = [
-	"Use start_workspace whenever the user asks for work to happen in another, side, separate, new, or parallel workspace — or to run several tasks in parallel. Start one workspace per independent task; call it several times in one response to start them in parallel.",
+	"Use start_workspace when the user still needs another, side, separate, new, or parallel workspace or asks to run several tasks in parallel. Start one workspace per independent task in the same response.",
+	"If start_workspace launched this chat, the initial assignment's isolation is already satisfied. Work here even if the assignment mentions an independent or parallel workspace. Only delegate further for a distinct task or explicit request to split the work.",
 	"When you notice that a request splits into independent tasks the user did not ask to parallelize, suggest starting them in separate workspaces instead of starting them unasked.",
 	"The new workspace is an ordinary git worktree cut from a committed branch: commit (or attach) anything it needs from this workspace first. Its agent sees nothing of this conversation, so write a self-contained prompt with the goal, context, and what done looks like (e.g. whether to open a PR).",
-	"start_workspace returns once the new chat has accepted its prompt, without waiting for its work; use workspace_status to see how started workspaces are doing.",
+	"start_workspace returns once the new chat accepts its prompt. Use workspace_status to check the requested deliverables. A report that another chat started is not evidence of implementation.",
 ];
 
 const STATUS_GUIDELINES = [
@@ -183,4 +185,11 @@ export function createWorkspaceStatusTool(): ToolDefinition<
 export function workspaceToolsExtension(pi: ExtensionAPI): void {
 	pi.registerTool(createStartWorkspaceTool());
 	pi.registerTool(createWorkspaceStatusTool());
+}
+
+export function workspaceAssignmentExtension(pi: ExtensionAPI): void {
+	pi.on("before_agent_start", (event) => {
+		event.systemPromptOptions.sections[WORKSPACE_ASSIGNMENT] =
+			"start_workspace created this chat and isolated worktree for the initial assignment. You own that work here. Do not dispatch the same assignment again. Report actual deliverables or a concrete blocker. Starting another chat does not complete implementation.";
+	});
 }

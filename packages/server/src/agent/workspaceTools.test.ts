@@ -100,6 +100,9 @@ test("the guidance acts on side-workspace cues and suggests rather than starts u
 	const tool = createStartWorkspaceTool();
 	const guidance = [tool.description, ...(tool.promptGuidelines ?? [])].join("\n");
 	expect(guidance).toContain("another, side, separate, new, or parallel workspace");
+	expect(guidance).toContain("isolation is already satisfied");
+	expect(guidance).toContain("distinct task or explicit request");
+	expect(guidance).toContain("not evidence of implementation");
 	expect(guidance).toContain("suggest starting them in separate workspaces");
 	expect(guidance).toContain("commit (or attach) anything it needs");
 	expect(guidance).toContain("self-contained prompt");

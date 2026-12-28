@@ -1373,9 +1373,13 @@ re-opened transcripts provider-valid.
     `project` defaults to the chat's own project. In a chat without a project it is required, and the
     host enforces that.
     Both delegate to a host seam, `setWorkspaceToolsHost({ start, status })`, because they compose
-    `agent` + `projects` + `workspaces` + `git`. Their `promptGuidelines` make the agent **always** act on
-    side/separate/parallel-workspace cues, but only *suggest* splitting work the user did not ask to
-    parallelize. Nothing else is built in by design: no waiting primitive (the agent decides how and whether
+    `agent` + `projects` + `workspaces` + `git`. Their guidance acts on outstanding workspace requests.
+    A root pi custom entry marks a chat started by `start_workspace`. Resume checks the root of
+    the branch already loaded for model selection. Only assigned chats load the extension that
+    reminds them each turn to complete the initial task in their existing isolated worktree.
+    Further explicit delegation remains available. Unrequested splits are suggestions only.
+    A launch alone never establishes implementation completion.
+    Nothing else is built in by design: no waiting primitive (the agent decides how and whether
     to wait), no steering, stopping, archiving or merging of another workspace, and no cap or confirmation.
     The **project tool** (`projectTools.ts`), **`open_project { repository }`**, is the step before
     `start_workspace` when the repository is not an open project: always registered, top-level only, and
